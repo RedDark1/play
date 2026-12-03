@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090e1b" />
   <title>SOUL PROTOCOL: V5.0 ECHOES</title>
   <style>* {
   box-sizing: border-box;
@@ -551,7 +552,55 @@ body { background: radial-gradient(ellipse at 50% 20%, #182842, #050810 75%); }
 .settings-row input { accent-color: #22d3ee; margin-right: 7px; }
 .pause-tip { text-align: center; color: #94a3b8; line-height: 1.8; margin-bottom: 24px; font-size: 13px; }
 button:focus-visible, input:focus-visible { outline: 2px solid #fcd34d; outline-offset: 4px; }
+
+#map-close { margin-top: 12px; }
+#touch-controls {
+  position: fixed;
+  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  z-index: 25;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+#touch-controls[hidden] { display: none; }
+#touch-controls button, #touch-stick {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  color: #e2e8f0;
+  background: #101a2aeb;
+  border: 1px solid #52718d;
+}
+#touch-stick, #touch-fire {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+#touch-stick { width: 84px; height: 84px; margin-right: auto; }
+#touch-knob {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #67e8f9;
+  opacity: .8;
+  pointer-events: none;
+}
+#touch-fire { width: 60px; height: 60px; color: #fecaca !important; }
+.touch-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.touch-actions button { min-height: 34px; min-width: 59px; padding: 3px; border-radius: 9px; font-size: 11px; }
+#touch-controls button:active { background: #25415d; }
+
+@media (any-pointer: coarse) and (orientation: portrait) {
+  #touch-controls { bottom: max(24px, env(safe-area-inset-bottom)); }
+  .heroes-grid { grid-template-columns: repeat(4, 240px); }
+  .hero-card { padding: 9px; }
+  .hero-card h3 { font-size: 24px; }
+  .hero-desc, .hero-lvl, .hero-stats, .controls-strip { font-size: 17px; }
+}
 </style>
+  <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
   <div id="game-shell">
@@ -707,6 +756,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #fcd34d; outline-
       <h2 class="perk-heading" style="margin-bottom: 6px;">КАРТА ЭТАЖА</h2>
       <p class="game-sub" style="margin-bottom: 14px;">КЛИКНИТЕ ПО ЛЮБОЙ ОТКРЫТОЙ КОМНАТЕ ДЛЯ ТЕЛЕПОРТАЦИИ • [TAB] ЗАКРЫТЬ</p>
       <canvas id="bigMapCanvas" width="560" height="440" style="border: 3px solid #38bdf8; border-radius: 10px; background: #0b0d17; cursor: pointer;"></canvas>
+      <button id="map-close" class="pixel-btn">ЗАКРЫТЬ</button>
     </div>
 
     <!-- Пауза -->
@@ -733,6 +783,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid #fcd34d; outline-
       <button id="retry-btn" class="pixel-btn">ВЕРНУТЬСЯ В ШТАБ</button>
     </div>
   </div>
+  <aside id="touch-controls" aria-label="Сенсорное управление" hidden>
+    <div id="touch-stick" aria-label="Движение"><span id="touch-knob"></span></div>
+    <div class="touch-actions">
+      <button id="touch-interact">Взять / вход</button><button id="touch-weapon">Оружие</button>
+      <button id="touch-map">Карта</button><button id="touch-fuse">Слияние</button>
+      <button id="touch-dash">Рывок</button><button id="touch-skill">Навык</button>
+    </div>
+    <button id="touch-fire">Огонь</button>
+  </aside>
 
   <script>
 (() => {
@@ -1879,6 +1938,7 @@ const bigMapCtx = bigMapCanvas.getContext('2d');
 
 const keys = {};
 const mouse = { x: 590, y: 350, down: false };
+const touchInput = { x: 0, y: 0, fire: false };
 
 function refreshMenuMeta() {
   document.getElementById('menu-gems').textContent = saveData.gems;
@@ -2885,6 +2945,7 @@ function triggerDash() {
   if (game.dashCd > 0 || game.player.rollVec) return;
   let dx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   let dy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  if (touchInput.x || touchInput.y) ({ x: dx, y: dy } = touchInput);
   if (!dx && !dy) { dx = Math.cos(game.player.aimAngle); dy = Math.sin(game.player.aimAngle); }
   const len = Math.hypot(dx, dy);
   game.player.rollVec = { vx: dx / len * 650, vy: dy / len * 650, time: 0.18 };
@@ -2933,8 +2994,8 @@ function update(dt) {
     game.player.rollVec.time -= dt;
     if (game.player.rollVec.time <= 0) game.player.rollVec = null;
   } else {
-    let mx = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
-    let my = (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0);
+    let mx = touchInput.x || ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0));
+    let my = touchInput.y || ((keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0));
     if (mx !== 0 || my !== 0) {
       const l = Math.hypot(mx, my);
       moveWithTileCollision(game.player, (mx / l) * game.player.speed, (my / l) * game.player.speed, dt);
@@ -2962,14 +3023,16 @@ function update(dt) {
   }
 
   const autoTarget = findAutoAimTarget();
-  if (autoTarget && saveData.settings.autoAim) {
+  if (autoTarget && (saveData.settings.autoAim || touchInput.fire)) {
     game.player.aimAngle = Math.atan2(autoTarget.y - game.player.y, autoTarget.x - game.player.x);
+  } else if (touchInput.fire) {
+    if (touchInput.x || touchInput.y) game.player.aimAngle = Math.atan2(touchInput.y, touchInput.x);
   } else {
     game.player.aimAngle = Math.atan2((mouse.y + game.camera.y) - game.player.y, (mouse.x + game.camera.x) - game.player.x);
   }
   game.player.facing = Math.cos(game.player.aimAngle) >= 0 ? 1 : -1;
 
-  if (mouse.down && game.player.fireTimer <= 0) {
+  if ((mouse.down || touchInput.fire) && game.player.fireTimer <= 0) {
     const wep = game.player.weapons[game.player.activeSlot];
     if (wep) {
       game.player.fireTimer = wep.rate * game.player.perks.fireRate;
@@ -3523,6 +3586,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 function releaseInput() {
   mouse.down = false;
+  resetTouchInput();
   for (const code of Object.keys(keys)) delete keys[code];
   if (game.state === 'PLAYING' || game.state === 'HQ') togglePause();
 }
@@ -3552,6 +3616,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   initPlayerAndEnterHQ();
 });
 document.getElementById('hq-modal-close').addEventListener('click', closeHqModal);
+document.getElementById('map-close').addEventListener('click', toggleMapModal);
 document.getElementById('pause-btn').addEventListener('click', togglePause);
 document.getElementById('bgm-btn').addEventListener('click', () => { sfx.bgmOn = !sfx.bgmOn; });
 document.getElementById('resume-btn').addEventListener('click', togglePause);
@@ -3579,7 +3644,7 @@ for (const name of ['autoAim', 'screenShake']) {
   input.addEventListener('change', () => { saveData.settings[name] = input.checked; writeSave(); });
 }
 function fitGame() {
-  const scale = Math.min(1, (window.innerWidth - 16) / 1180, (window.innerHeight - 16) / 700);
+  const scale = Math.min(1, (window.innerWidth - 8) / 1180, (window.innerHeight - 8) / 700);
   document.getElementById('game-shell').style.transform = 'scale(' + scale + ')';
 }
 window.addEventListener('resize', fitGame);
@@ -3587,17 +3652,95 @@ fitGame();
 refreshMenuMeta();
 buildHeroSelectCards();
 
+const touchControls = document.getElementById('touch-controls');
+const touchStick = document.getElementById('touch-stick');
+const touchKnob = document.getElementById('touch-knob');
+const coarsePointer = window.matchMedia?.('(any-pointer: coarse)');
+let stickPointer = null;
+let firePointer = null;
+
+function resetTouchInput() {
+  stickPointer = null;
+  firePointer = null;
+  touchInput.x = touchInput.y = 0;
+  touchInput.fire = false;
+  touchKnob.style.transform = '';
+}
+
+function updateStick(event) {
+  const bounds = touchStick.getBoundingClientRect();
+  const radius = bounds.width / 2;
+  const dx = event.clientX - bounds.left - radius;
+  const dy = event.clientY - bounds.top - radius;
+  const distance = Math.hypot(dx, dy);
+  const factor = Math.min(1, radius * 0.6 / Math.max(distance, 1));
+  touchKnob.style.transform = `translate(${dx * factor}px, ${dy * factor}px)`;
+  touchInput.x = distance > radius * 0.15 ? dx / distance : 0;
+  touchInput.y = distance > radius * 0.15 ? dy / distance : 0;
+}
+
+function bindTouchHold(element, start, move, stop) {
+  element.addEventListener('pointerdown', event => {
+    if (!start(event)) return;
+    element.setPointerCapture(event.pointerId);
+  });
+  if (move) element.addEventListener('pointermove', move);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(type, stop);
+}
+
+bindTouchHold(touchStick, event => {
+  if (stickPointer !== null) return false;
+  stickPointer = event.pointerId;
+  updateStick(event);
+  return true;
+}, event => {
+  if (event.pointerId === stickPointer) updateStick(event);
+}, event => {
+  if (event.pointerId !== stickPointer) return;
+  stickPointer = null;
+  touchInput.x = touchInput.y = 0;
+  touchKnob.style.transform = '';
+});
+
+bindTouchHold(document.getElementById('touch-fire'), event => {
+  if (firePointer !== null) return false;
+  firePointer = event.pointerId;
+  touchInput.fire = true;
+  return true;
+}, null, event => {
+  if (event.pointerId !== firePointer) return;
+  firePointer = null;
+  touchInput.fire = false;
+});
+
+for (const [id, action] of Object.entries({
+  interact: interactNearby, weapon: switchWeapon, fuse: tryWeaponFusion,
+  dash: triggerDash, skill: triggerHeroSkill,
+  map: () => { if (game.state === 'PLAYING') toggleMapModal(); }
+})) document.getElementById('touch-' + id).addEventListener('click', action);
+
 let lastTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   update(dt);
+  const showTouch = coarsePointer?.matches && (game.state === 'HQ' || game.state === 'PLAYING') &&
+    !game.mapModalOpen && !game.hqModalOpen;
+  if (touchControls.hidden === Boolean(showTouch)) {
+    touchControls.hidden = !showTouch;
+    if (!showTouch) resetTouchInput();
+  }
   renderFrame(ctx, canvas);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
 })();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline support unavailable', error));
+}
 </script>
 </body>
 </html>
