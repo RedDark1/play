@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Soul Protocol V5",
+  "short_name": "Soul Protocol",
+  "description": "Рогалик с семью героями и пятью боссами",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090e1b",
+  "theme_color": "#090e1b",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
